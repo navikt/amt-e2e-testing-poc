@@ -1,6 +1,8 @@
 # AMT E2E Testing
 
-A comprehensive end-to-end testing environment for the AMT (Arbeidsmarkedstiltak) ecosystem, providing local development infrastructure and mock services for testing integration between various AMT services.
+A POC for local end-to-end testing of the AMT ecosystems.
+Currently only supports amt-deltaker, but can be extended to include other services in the future.
+A testrunner and more comprehensive test suite will need to be added later, as well as better mocking of external dependencies and orchestration of the test environment.
 
 ## Overview
 
