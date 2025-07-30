@@ -1,0 +1,162 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    command: postgres -c wal_level=logical -c max_replication_slots=10 -c max_wal_senders=10
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_admin_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      CLUSTER_ID: 'qN47bT86Qpe8S0RsLR3ycA'
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  unleash:
+    image: unleashorg/unleash-server:latest
+    depends_on:
+      - postgres
+    environment:
+      DATABASE_URL: postgresql://unleash_user:unleash_password@postgres:5432/unleash_db
+      DATABASE_SSL: "false"
+      LOG_LEVEL: warn
+      INIT_FRONTEND_API_TOKENS: default:development.unleash-insecure-frontend-api-token
+      INIT_CLIENT_API_TOKENS: default:development.unleash-insecure-api-token
+    ports:
+      - "4242:4242"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4242/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mock-oauth2-server:
+    image: ghcr.io/navikt/mock-oauth2-server:2.1.8
+    ports:
+      - "8081:8080"
+    environment:
+      SERVER_PORT: 8080
+      LOG_LEVEL: INFO
+      JSON_CONFIG: |
+        {
+          "tokenCallbacks": [
+            {
+              "issuerId": "default",
+              "requestMappings": [
+                {
+                  "requestParam": "grant_type",
+                  "match": "client_credentials",
+                  "claims": {
+                    "sub": "$${clientId}",
+                    "oid": "$${clientId}",
+                    "azp": "$${clientId}",
+                    "aud": "default"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+
+  mocks:
+    build:
+      context: ./mocks
+      dockerfile: Dockerfile
+    ports:
+      - "8085:8085"
+    environment:
+      PORT: 8085
+      MOCKS_HOST: mocks:8085
+
+  amt-deltaker:
+    build:
+      context: https://github.com/navikt/amt-deltaker.git#${BRANCH_DELTAKER:-main}
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      unleash:
+        condition: service_healthy
+      mock-oauth2-server:
+        condition: service_started
+      mocks:
+        condition: service_started
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: amt_deltaker_db
+      DB_USERNAME: amt_deltaker_user
+      DB_PASSWORD: amt_deltaker_password
+      
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_CONSUMER_GROUP_ID: amt-deltaker-consumer
+      
+      UNLEASH_SERVER_API_URL: http://unleash:4242
+      UNLEASH_SERVER_API_TOKEN: default:development.unleash-insecure-api-token
+      
+      AMT_PERSONSERVICE_URL: http://mocks:8085/amt-person-service
+      AMT_PERSONSERVICE_SCOPE: api://amt-person-service/.default
+      AMT_ARRANGOR_URL: http://mocks:8085/amt-arrangor
+      AMT_ARRANGOR_SCOPE: api://amt-arrangor/.default
+      POAO_TILGANG_URL: http://mocks:8085/poao-tilgang
+      POAO_TILGANG_SCOPE: api://poao-tilgang/.default
+      ISOPPFOLGINGSTILFELLE_URL: http://mocks:8085/is-oppfolging-tilfelle
+      ISOPPFOLGINGSTILFELLE_SCOPE: api://isoppfolgingstilfelle/.default
+      
+      AZURE_OPENID_CONFIG_TOKEN_ENDPOINT: http://mock-oauth2-server:8080/default/token
+      AZURE_APP_CLIENT_ID: default
+      AZURE_APP_CLIENT_SECRET: mock-client-secret
+      AZURE_OPENID_CONFIG_JWKS_URI: http://mock-oauth2-server:8080/default/jwks
+      AZURE_OPENID_CONFIG_ISSUER: http://localhost:8081/default
+      AZURE_APP_PRE_AUTHORIZED_APPS: '[{"name":"cluster:team-amt:amt-deltaker-bff","clientId":"amt-deltaker-bff-client-id"},{"name":"cluster:team-amt:amt-distribusjon","clientId":"amt-distribusjon-client-id"},{"name":"cluster:team-amt:amt-tiltaksarrangor-bff","clientId":"amt-tiltaksarrangor-bff-client-id"}]'
+      
+      ELECTOR_PATH: /tmp/leader
+      
+      NAIS_CLUSTER_NAME: local
+    ports:
+      - "8090:8080"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/internal/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  kafka_data:
