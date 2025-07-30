@@ -1,8 +1,8 @@
-package no.nav.amt.e2e.testing.response.amt.person
+package no.nav.amt.e2e.testing.mock.servers.amt.person.response
 
 import java.util.UUID
 
-data class NavAnsatt(
+data class NavAnsattResponse(
     val id: UUID,
     val navIdent: String,
     val navn: String,
@@ -20,6 +20,6 @@ data class NavAnsatt(
             telefon: String = "99988777",
             epost: String = "ansatt@nav.no",
             navEnhetId: UUID? = UUID.randomUUID(),
-        ) = NavAnsatt(id, navIdent, navn, epost, telefon, navEnhetId)
+        ) = NavAnsattResponse(id, navIdent, navn, epost, telefon, navEnhetId)
     }
 }

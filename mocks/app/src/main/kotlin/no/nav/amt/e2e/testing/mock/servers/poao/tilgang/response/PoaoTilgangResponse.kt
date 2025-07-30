@@ -1,4 +1,4 @@
-package no.nav.amt.e2e.testing.response.poaotilgang
+package no.nav.amt.e2e.testing.mock.servers.poao.tilgang.response
 
 import java.util.UUID
 

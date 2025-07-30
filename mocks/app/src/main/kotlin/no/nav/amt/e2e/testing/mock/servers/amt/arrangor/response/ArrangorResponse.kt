@@ -1,4 +1,4 @@
-package no.nav.amt.e2e.testing.response.amt.arrangor
+package no.nav.amt.e2e.testing.mock.servers.amt.arrangor.response
 
 import java.util.UUID
 

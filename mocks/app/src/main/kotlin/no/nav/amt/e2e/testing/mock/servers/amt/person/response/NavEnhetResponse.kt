@@ -1,8 +1,8 @@
-package no.nav.amt.e2e.testing.response.amt.person
+package no.nav.amt.e2e.testing.mock.servers.amt.person.response
 
 import java.util.UUID
 
-data class NavEnhet(
+data class NavEnhetResponse(
     val id: UUID,
     val enhetId: String,
     val navn: String,
@@ -12,7 +12,7 @@ data class NavEnhet(
             id: UUID = UUID.randomUUID(),
             enhetId: String = (100000..999999).random().toString(),
             navn: String = "Nav Enhet Navn",
-        ) = NavEnhet(
+        ) = NavEnhetResponse(
             id = id,
             enhetId = enhetId,
             navn = navn,
