@@ -57,37 +57,8 @@ This project sets up a complete local testing environment that includes:
 | mock-oauth2-server | 8081 | OAuth2 authentication mock |
 | mocks | 8085 | External service mocks |
 
-### Mock Services
-
-The mock service provides simulated responses for:
-
-- **amt-person-service**: NAV employee and organizational unit data
-- **amt-arrangor**: Training provider information
-- **poao-tilgang**: Access control decisions
-- **isoppfolgingstilfelle**: Follow-up case status
-
-## Configuration
-
-### Environment Variables
-
-Create a `.env` file to customize the setup:
-
-```bash
-# Branch Configuration
-BRANCH_DELTAKER=main
-
-# Development Configuration
-DEBUG_MODE=false
-DEVELOPMENT_MODE=true
-NAIS_CLUSTER_NAME=local
-```
-
-### Available Branches
-
-You can test different branches of amt-deltaker by setting:
-```bash
-BRANCH_DELTAKER=feature/your-branch-name
-```
+### Docker images
+Docker images for services like `amt-deltaker` can be built and pushed to ghcr.io by following the steps here: https://doc.nais.io/build/how-to/use-image-outside-nais/#push-to-github-container-registry
 
 ## Scripts
 

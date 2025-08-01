@@ -1,3 +1,15 @@
+# =============================================================================
+# Reusable variables
+# =============================================================================
+x-kafka-topics: &kafka-topics
+  DELTAKERLISTE_TOPIC: "team-mulighetsrommet.siste-tiltaksgjennomforinger-v1"
+  TILTAKSTYPE_TOPIC: "team-mulighetsrommet.siste-tiltakstyper-v3"
+
+x-common-config: &common-config
+  DEBUG_MODE: false
+  DEVELOPMENT_MODE: true
+  NAIS_CLUSTER_NAME: local
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -9,7 +21,6 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
       - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
@@ -36,8 +47,6 @@ services:
       CLUSTER_ID: 'qN47bT86Qpe8S0RsLR3ycA'
     ports:
       - "9092:9092"
-    volumes:
-      - kafka_data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD", "kafka-topics", "--bootstrap-server", "localhost:9092", "--list"]
       interval: 30s
@@ -96,14 +105,18 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8085:8085"
+    depends_on:
+      kafka:
+        condition: service_healthy
     environment:
+      <<: *kafka-topics
       PORT: 8085
       MOCKS_HOST: mocks:8085
+      KAFKA_BROKERS: kafka:9092
 
   amt-deltaker:
-    build:
-      context: https://github.com/navikt/amt-deltaker.git#${BRANCH_DELTAKER:-main}
-      dockerfile: Dockerfile
+    image: ghcr.io/navikt/amt-deltaker:latest
+    platform: linux/amd64
     depends_on:
       postgres:
         condition: service_healthy
@@ -144,17 +157,8 @@ services:
       AZURE_OPENID_CONFIG_ISSUER: http://localhost:8081/default
       AZURE_APP_PRE_AUTHORIZED_APPS: '[{"name":"cluster:team-amt:amt-deltaker-bff","clientId":"amt-deltaker-bff-client-id"},{"name":"cluster:team-amt:amt-distribusjon","clientId":"amt-distribusjon-client-id"},{"name":"cluster:team-amt:amt-tiltaksarrangor-bff","clientId":"amt-tiltaksarrangor-bff-client-id"}]'
       
-      ELECTOR_PATH: /tmp/leader
+      <<: *common-config
       
-      NAIS_CLUSTER_NAME: local
+      ELECTOR_PATH: /tmp/leader
     ports:
       - "8090:8080"
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/internal/health"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-volumes:
-  postgres_data:
-  kafka_data:
